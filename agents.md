@@ -25,7 +25,7 @@ and stays the authority for Alex Mercer; GTA is the host that composites him int
 
 - `um` (universal-modder CLI 0.2.0) is installed via uv (`%USERPROFILE%\.local\bin`). The KB lives in
   `.claude/knowledge`, so pass `--root .claude\knowledge` to `um kb check` / `um kb index`.
-  Lint the staged release, not the repo: `um publish check release\out\PrototypeGTA-Bridge-<ver> --game "<install>"`, once per
+  Lint the staged release, not the repo: `um publish check release\out\MercerMode-GTAV-<ver> --game "<install>"`, once per
   game folder. On 2026-12-02 its only FAILs were our own shipped files matching their installed copies (`gta_bridge.asi`,
   `ProtoCompositor.asi`, `ProtoPassthrough.fx`, ReShade's CC0 headers, `prototype_headless`, Ultimate ASI Loader's `winmm.dll`)
   and 0 WARN. `um publish check .` (the repo) warns only about `\Users\<name>` placeholders and the untracked `build/` and `out/`.

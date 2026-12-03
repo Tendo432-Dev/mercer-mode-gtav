@@ -165,7 +165,7 @@ Players use the release zip, not this repo: the repo's `README.md` is the player
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\fetch-deps.ps1   # also pins Ultimate ASI Loader v10.0.2 (hash-checked)
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-powershell -ExecutionPolicy Bypass -File scripts\package.ps1      # -> release\out\PrototypeGTA-Bridge-<VERSION>.zip
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1      # -> release\out\MercerMode-GTAV-<VERSION>.zip
 ```
 
 The zip mirrors this repo's layout (`dist\`, `scripts\`, `third_party\`, `release\baseline\`), so `Install.ps1`,

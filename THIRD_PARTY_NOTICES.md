@@ -9,10 +9,8 @@ Each one's licence text is reproduced below.
 - **Ultimate ASI Loader** v10.0.2 (x86), by ThirteenAG — MIT License (full text below).
   https://github.com/ThirteenAG/Ultimate-ASI-Loader — shipped as `third_party/ultimate-asi-loader/winmm.dll`
   and put into Prototype's folder only when Prototype has no ASI loader yet.
-- **ReShade.fxh / ReShadeUI.fxh**, from crosire's reshade-shaders — `ReShade.fxh` states
-  `SPDX-License-Identifier: CC0-1.0` (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/);
-  `ReShadeUI.fxh` carries no licence header and comes from the same repository.
-  https://github.com/crosire/reshade-shaders — put into GTA V's `reshade-shaders\Shaders` only if missing.
+- **ReShade.fxh**, from crosire's reshade-shaders — it states `SPDX-License-Identifier: CC0-1.0` (public domain
+  dedication, https://creativecommons.org/publicdomain/zero/1.0/). https://github.com/crosire/reshade-shaders — put into GTA V's `reshade-shaders\Shaders` only if missing.
 
 ## Compiled into the bridge's binaries
 

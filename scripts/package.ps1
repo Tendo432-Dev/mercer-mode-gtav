@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds the release zip (release\out\PrototypeGTA-Bridge-<version>.zip) from the built files.
+    Builds the release zip (release\out\MercerMode-GTAV-<version>.zip) from the built files.
 
 .DESCRIPTION
     Run scripts\fetch-deps.ps1 and scripts\build.ps1 first. The zip mirrors the repo's layout, so the same
@@ -13,14 +13,14 @@ param()
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION')).Trim()
-$name = "PrototypeGTA-Bridge-$version"
+$name = "MercerMode-GTAV-$version"
 $stage = Join-Path $root "release\out\$name"
 $zip = Join-Path $root "release\out\$name.zip"
 
 $files = @(
     'dist\gta_bridge.asi', 'dist\ProtoCompositor.asi', 'dist\prototype_headless.dll',
     'gta_compositor\shaders\ProtoPassthrough.fx',
-    'third_party\ReShade.fxh', 'third_party\ReShadeUI.fxh', 'third_party\ultimate-asi-loader\winmm.dll',
+    'third_party\ReShade.fxh', 'third_party\ultimate-asi-loader\winmm.dll',
     'scripts\Start-Bridge.ps1', 'scripts\Install.ps1', 'scripts\Uninstall.ps1',
     'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'VERSION'
 )

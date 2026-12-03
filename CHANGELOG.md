@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — first public build (unreleased)
+## 0.1.0 — first public build (Mercer Mode)
 
 Supported: GTA V Legacy (Steam) with ScriptHookV, ReShade 6.8 or newer with full add-on support; Prototype (Steam,
 `prototypeenginef.dll` sha256 `d331be20…537071`).
@@ -26,3 +26,6 @@ Supported: GTA V Legacy (Steam) with ScriptHookV, ReShade 6.8 or newer with full
   Prototype's stand-in showing through; disguise bodies are posed whichever skeleton layout GTA uses.
 - Any monitor shape: Mercer is projected with GTA's real aspect ratio (it was always 16:9, from GTA's
   1280x720 virtual screen); a Prototype set above 5120x2880 is named in the log instead of Mercer silently missing.
+- Released as Mercer Mode (`MercerMode-GTAV-<version>.zip`). ReShadeUI.fxh is no longer shipped (unused, no stated licence).
+
+Known issue: attacking civilians while disguised as one gives no wanted stars yet.

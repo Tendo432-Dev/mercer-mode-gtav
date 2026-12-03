@@ -176,9 +176,9 @@ Add-File (Join-Path $root 'dist\gta_bridge.asi') (Join-Path $GtaPath 'gta_bridge
 Add-File (Join-Path $root 'dist\ProtoCompositor.asi') (Join-Path $GtaPath 'ProtoCompositor.asi')
 $shaders = Join-Path $GtaPath 'reshade-shaders\Shaders'
 Add-File (Join-Path $root 'gta_compositor\shaders\ProtoPassthrough.fx') (Join-Path $shaders 'ProtoPassthrough.fx')
-foreach ($header in 'ReShade.fxh', 'ReShadeUI.fxh') {
-    Add-File (Join-Path $root "third_party\$header") (Join-Path $shaders $header) -IfAbsent
-}
+# ReShade.fxh (CC0) is the only header the effect includes. ReShadeUI.fxh is not shipped: nothing of ours uses it
+# and its repository states no licence (12-03).
+Add-File (Join-Path $root 'third_party\ReShade.fxh') (Join-Path $shaders 'ReShade.fxh') -IfAbsent
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'release\baseline\GTA') -Filter '*.txt') {
     Add-File $file.FullName (Join-Path $GtaPath $file.Name) -IfAbsent
 }
@@ -280,7 +280,7 @@ if (-not $DryRun) {
     Save-Manifest
     Write-Host ''
     Write-Host 'Installed. Start GTA V and pick Story Mode: Prototype and the bridge start by themselves.' -ForegroundColor Green
-    Write-Host 'To remove everything: scripts\Uninstall.ps1'
+    Write-Host 'To remove everything: close both games and double-click Uninstall.cmd in this folder.'
 } else {
     Write-Host ''
     Write-Host 'Dry run: nothing was written.' -ForegroundColor Yellow

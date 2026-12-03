@@ -1,4 +1,6 @@
-# Prototype × GTA V — Alex Mercer in Los Santos
+# Mercer Mode
+
+**Alex Mercer from Prototype (2009) in GTA V's Los Santos.**
 
 Play as Alex Mercer from **Prototype (2009)** inside **GTA V's Los Santos**.
 
@@ -52,9 +54,9 @@ Not sure where a game's folder is? In Steam, right-click the game → *Manage* �
 
 ## Install
 
-1. **Download** `PrototypeGTA-Bridge-<version>.zip` from this repository's *Releases* page. You don't need
+1. **Download** `MercerMode-GTAV-<version>.zip` from this repository's *Releases* page. You don't need
    anything else from this repository.
-2. **Unzip it somewhere permanent**, for example `C:\Games\PrototypeGTA-Bridge`. GTA starts Prototype from this
+2. **Unzip it somewhere permanent**, for example `C:\Games\MercerMode`. GTA starts Prototype from this
    folder every time you play, so don't run it from inside the zip or from your Downloads folder.
 3. **Close both games**, then double-click **`Install.cmd`** in the unzipped folder.
    - It finds both games through Steam. If yours are somewhere else, run it from PowerShell with
@@ -98,6 +100,8 @@ own `args.txt` is put back right after.
 **Not in this version:** Prototype's vehicles (tanks, helicopters) and strike teams, the thermal and infected
 vision modes, the upgrade menu (Select is disabled while playing), and Prototype's own death and checkpoints
 (GTA's wasted screen and respawn stand in for them). Walls inside interiors don't stop him.
+
+**Known issue:** attacking civilians while disguised as one doesn't give you wanted stars yet.
 
 ## Screen resolution
 
