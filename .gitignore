@@ -1,0 +1,44 @@
+# Build output
+/build/
+/out/
+/dist/
+
+# Logs produced by the injected components
+*.log
+
+# Visual Studio / CMake user files
+.vs/
+CMakeCache.txt
+CMakeFiles/
+*.user
+*.suo
+
+# ScriptHookV SDK redistribution is not permitted; fetch it on demand instead
+third_party/sdk/
+
+# opencode plugin install (not part of the mod)
+/.opencode/
+
+# Per-machine Claude Code settings
+.claude/settings.local.json
+
+# Diagnostic dumps and personal images; never commit captured game frames
+*.bmp
+notes/*.jpg
+
+# Python caches (tools/static_re.py)
+__pycache__/
+
+# OS
+Thumbs.db
+desktop.ini
+third_party/ultimate-asi-loader/
+release/out/
+install-manifest.json
+
+# universal-modder's skills, knowledge base and example mod (github.com/rehan-remade/universal-modder, MIT):
+# vendored for the agent locally, not part of this mod and not published with it. Our own field note is
+# docs/FIELD-NOTE.md (copy it to .claude/knowledge/games/gta-v/prototype-passthrough.md after a resync).
+/.claude/examples/
+/.claude/skills/
+/.claude/knowledge/
