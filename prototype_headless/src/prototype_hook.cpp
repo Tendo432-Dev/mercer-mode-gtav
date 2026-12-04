@@ -8844,30 +8844,26 @@ void runCameraCatchUpJob() {
         for (int k = 0; k < 3; ++k) if (!std::isfinite(v[k]) || std::fabs(v[k]) > 100000.0f) return;
     const float behind = dist(smooth[0], target);
     if (behind <= kCamCatchUpM) return;
-    static std::uint64_t lastSayMs = 0;
-    const std::uint64_t now = GetTickCount64();
-    // The copies agree only while the camera stands still: moving (12-02, after his second move, 504 -> 600 m) the
-    // smoothed target's two copies and the eye's three were metres apart and the 1 m check left the camera 299 m
-    // behind for good. Each field is moved by the same step, so they only need to be one camera's (within 60 m).
-    constexpr float kCopiesApartM = 60.0f;
-    if (dist(smooth[0], smooth[1]) > kCopiesApartM || dist(eye[0], eye[1]) > kCopiesApartM ||
-        dist(eye[0], eye[2]) > kCopiesApartM || dist(eye[0], smooth[0]) > kCopiesApartM) {
-        if (now - lastSayMs > 5000) {
-            lastSayMs = now;
-            BR_LOG_WARN("[camera] the chase camera is %.0f m behind him but its fields do not read as expected "
-                        "(smoothed %.1f/%.1f/%.1f, eye %.1f/%.1f/%.1f): left alone", behind, smooth[0][0], smooth[0][1],
-                        smooth[0][2], eye[0][0], eye[0][1], eye[0][2]);
-        }
-        return;
+    // While the camera moves its copies lag each other: at a spawn (12-03) they were more than 60 m apart while the
+    // camera was 188 m behind him, and a check that they agree left it to creep after him ("the camera has to find
+    // him"). So each copy is put onto him by itself: both smoothed targets on him, each eye at its own offset from
+    // its smoothed target (the eye stays behind him), an offset over kCamCatchUpM taken from the first eye, or 4 m
+    // back if that one is off too. The camera's own smoothing (it also keeps a history of targets from +0x324)
+    // settles the rest within a few frames (seen 12-03: 617 -> 96 m in six passes after a 600 m teleport).
+    float offset[3] = {eye[0][0] - smooth[0][0], eye[0][1] - smooth[0][1], eye[0][2] - smooth[0][2]};
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (dist(offset, zero) > kCamCatchUpM) {
+        offset[0] = 0.0f;
+        offset[1] = 1.0f;
+        offset[2] = -4.0f;
     }
-    const float step[3] = {target[0] - smooth[0][0], target[1] - smooth[0][1], target[2] - smooth[0][2]};
     bool ok = true;
-    for (int i = 0; i < 2; ++i) {
-        float v[3] = {smooth[i][0] + step[0], smooth[i][1] + step[1], smooth[i][2] + step[2]};
-        ok = safeWrite(cam + kSmooth[i], v, sizeof(v)) && ok;
-    }
+    for (int i = 0; i < 2; ++i) ok = safeWrite(cam + kSmooth[i], target, sizeof(target)) && ok;
     for (int i = 0; i < 3; ++i) {
-        float v[3] = {eye[i][0] + step[0], eye[i][1] + step[1], eye[i][2] + step[2]};
+        float own[3] = {eye[i][0] - smooth[i < 2 ? i : 0][0], eye[i][1] - smooth[i < 2 ? i : 0][1],
+                        eye[i][2] - smooth[i < 2 ? i : 0][2]};
+        const float* use = dist(own, zero) <= kCamCatchUpM ? own : offset;
+        float v[3] = {target[0] + use[0], target[1] + use[1], target[2] + use[2]};
         ok = safeWrite(cam + kEye[i], v, sizeof(v)) && ok;
     }
     BR_LOG_INFO("[camera] the chase camera was %.0f m behind him (smoothed target (%.1f, %.1f, %.1f), Mercer (%.1f, "

@@ -8604,3 +8604,14 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
   deployed to release-0.1.0\dist (also as prototype_headless.dll.release), Prototype restarted (PID 22444): no `[var]`
   lines, "[boundary] map-edge condition hooked", goto to x 900 -> "[boundary] ... answered as inside the map". Seen.
   Docs: DEVELOPING (toggle row), FEATURES (air dash row), FIELD-NOTE (gotcha 37 solved), CHANGELOG.
+- The human (20:1x): "mercer didnt show up at first the camera again had to find him". READ: at the 20:09 spawn the
+  guest logged "the chase camera was 450 m behind him ... moved onto him", "306 m ... moved", then "188 m behind him but
+  its fields do not read as expected ...: left alone" (its copies > 60 m apart while moving), and GTA "Prototype's
+  camera is 94 m from Mercer - using GTA's camera". Reproduced with `prototype_goto.txt` (camera 0x1B205200 sampled
+  every 20 ms by ReadProcessMemory): the snap takes ~6 passes (617 -> 549 -> 440 -> 316 -> 214 -> 96 m) because the
+  camera keeps a history of targets from +0x324 (stride 0x10) that pulls the smoothed target back for a few frames.
+- FIXED (built 20:14, deployed, Prototype restarted alone): runCameraCatchUpJob no longer refuses when the copies
+  disagree; both smoothed targets go onto him and each eye keeps its own offset (<= 30 m, else the first eye's, else
+  4 m back). SEEN at the next spawn: 450 -> 179 -> 95 -> 37 m, all "moved onto him", no "left alone"; GTA: "camera
+  is 577 m from Mercer - using GTA's camera" once, then "GTA follows Prototype's camera". Whether Mercer is on screen
+  at once: the human to confirm.
