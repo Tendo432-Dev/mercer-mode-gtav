@@ -1,0 +1,440 @@
+diff --git a/prototype_headless/src/prototype_hook.cpp b/prototype_headless/src/prototype_hook.cpp
+index d9462ab..91e769c 100644
+--- a/prototype_headless/src/prototype_hook.cpp
++++ b/prototype_headless/src/prototype_hook.cpp
+@@ -1171,6 +1171,72 @@ void runWallJob() {
+     }
+ }
+ 
++// LAB: prototype_goto.txt (Prototype folder), written while the bridge runs = "x z" or "x y z" (Prototype
++// space, as `[backend] source=PROTOTYPE pos=` prints it): Mercer is put there once, facing as he faces, so a test
++// can reach a place in Prototype's world (e.g. past its map edge) without the trip. A file left from an earlier
++// run does nothing. GTA's movement re-anchors on a jump that big ("[follow] Prototype position jumped"), so in
++// Los Santos he stays where he is; only his Prototype-space position moves.
++void runLabGotoJob() {
++    static std::uint64_t last = 0;
++    static bool first = true;
++    static FILETIME seen{};
++    const std::uint64_t now = GetTickCount64();
++    if (now - last < 1000) return;
++    last = now;
++    WIN32_FILE_ATTRIBUTE_DATA info{};
++    const bool have = GetFileAttributesExA("prototype_goto.txt", GetFileExInfoStandard, &info) != 0;
++    const FILETIME stamp = have ? info.ftLastWriteTime : FILETIME{};
++    const bool changed = stamp.dwLowDateTime != seen.dwLowDateTime || stamp.dwHighDateTime != seen.dwHighDateTime;
++    seen = stamp;
++    if (first) {
++        first = false;
++        return;
++    }
++    if (!have || !changed) return;
++    float v[3] = {};
++    int got = 0;
++    if (FILE* f = std::fopen("prototype_goto.txt", "r"); f != nullptr) {
++        got = std::fscanf(f, "%f %f %f", &v[0], &v[1], &v[2]);
++        std::fclose(f);
++    }
++    const std::uint32_t handle = g_bindingHandle.load(std::memory_order_relaxed);
++    const std::uint32_t pm = g_playerMatrix.load(std::memory_order_relaxed);
++    float m[16];
++    if (handle == 0 || pm < 0x10000u || !safeRead(pm, m, sizeof(m))) {
++        BR_LOG_WARN("[goto] prototype_goto.txt: Mercer not bound yet");
++        return;
++    }
++    float x = 0.0f, y = m[13], z = 0.0f;
++    if (got == 3) {
++        x = v[0];
++        y = v[1];
++        z = v[2];
++    } else if (got == 2) {
++        x = v[0];
++        z = v[1];
++    } else {
++        BR_LOG_WARN("[goto] prototype_goto.txt: want \"x z\" or \"x y z\"");
++        return;
++    }
++    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || std::fabs(x) > 20000.0f || std::fabs(y) > 5000.0f ||
++        std::fabs(z) > 20000.0f) {
++        BR_LOG_WARN("[goto] prototype_goto.txt: (%f, %f, %f) is out of range", x, y, z);
++        return;
++    }
++    float dx = m[0], dz = m[2];
++    const float len = std::sqrt(dx * dx + dz * dz);
++    if (len < 1e-4f) {
++        dx = 1.0f;
++        dz = 0.0f;
++    } else {
++        dx /= len;
++        dz /= len;
++    }
++    const bool ok = callTeleport(handle, x, y, z, dx, 0.0f, dz);
++    BR_LOG_INFO("[goto] Mercer put at Prototype (%.1f, %.1f, %.1f) from (%.1f, %.1f, %.1f) -> %s", x, y, z, m[12], m[13], m[14],
++                ok ? "ok" : "FAULTED (caught)");
++}
++
+ // --- Obstacle survey (feature 3): what Mercer's wall sensor sees --------------------------
+ // ObstacleColliderTypeCondition::evaluate (0x100F97B0, thiscall, ret 0x10) gets the wall-sensor
+ // context (type 0x21007) as its 3rd stack arg: obstacle GameObject handle at +0x0C (internal
+@@ -7369,8 +7435,140 @@ void runPeopleJob() {
+     }
+ }
+ 
++// --- Does Prototype see him land? (diagnostics) -------------------------------------------------
++// The human, 12-03: the air dash comes and goes ("it randomly started working and now its not
++// again"; "im not sure if prototype is recognizing we have landed"). Health doesn't decide it (dashes
++// at 50%, none at 72%). Prototype's own answer to "is he on the ground" is the first byte of his
++// collision state (engine::CharacterQueryCollisionStateMessage, as the Groundspike reads it). Logged
++// when it changes (held 100 ms), with the bridge's own idea (his origin over the ground box, his
++// vertical speed), and the words of his proto::FightVariablesBehaviour (vtable 0x10D95A4C; its
++// constructor 0x10068C20 clears three vectors at +0xC / +0x1C / +0x2C and a float at +0x3C), where a
++// once-per-jump air dash would keep its count. [fightvars] also says when those words change.
++constexpr std::uintptr_t kFightVariablesVtable = 0x10D95A4Cu;
++struct VarsSnap {
++    bool ok = false;
++    float clock = 0.0f;
++    std::uint32_t begin[3] = {}, count[3] = {};
++    std::uint32_t w[3][64] = {};
++};
++struct Footing {
++    int raw = -1, said = -1;            // Prototype's byte: 1 on the ground, 0 not, -1 no answer
++    std::uint64_t rawSinceMs = 0, saidSinceMs = 0, lastPollMs = 0, lastVarsLogMs = 0, diffSecondMs = 0;
++    int diffsThisSecond = 0;
++    std::uint32_t object = 0, vars = 0;
++    VarsSnap snap;
++    char varsText[1600] = {};
++};
++Footing g_footing;
++
++// His fight variables: the float +0x3C and what each of the three vectors holds (at most 64 words each).
++void readFightVariables(std::uint32_t vars, VarsSnap& out) {
++    out = VarsSnap{};
++    std::uint32_t head[13] = {};
++    if (vars == 0 || !safeRead(vars + 0xC, head, sizeof(head))) return;
++    std::memcpy(&out.clock, &head[12], 4);
++    for (int v = 0; v < 3; ++v) {
++        const std::uint32_t begin = head[v * 4], end = head[v * 4 + 1];
++        out.begin[v] = begin;
++        if (begin < 0x10000 || end < begin || end - begin > 64 * 4) continue;
++        out.count[v] = (end - begin) / 4;
++        if (out.count[v] != 0 && !safeRead(begin, out.w[v], out.count[v] * 4)) out.count[v] = 0;
++    }
++    out.ok = true;
++}
++
++void describeFightVariables(const VarsSnap& s, char* out, std::size_t n) {
++    out[0] = '\0';
++    if (!s.ok) {
++        std::snprintf(out, n, "(no FightVariablesBehaviour)");
++        return;
++    }
++    std::size_t used = 0;
++    const auto put = [&](const char* fmt, auto... args) {
++        if (used >= n) return;
++        const int w = std::snprintf(out + used, n - used, fmt, args...);
++        if (w > 0) used += static_cast<std::size_t>(w);
++    };
++    put("+3C %.2f", s.clock);
++    for (int v = 0; v < 3; ++v) {
++        put(" | v%d[%u]", v, s.count[v]);
++        for (std::uint32_t i = 0; i < s.count[v]; ++i) put(" %X", s.w[v][i]);
++    }
++}
++
++// Game thread, from the pad read; every 30 ms.
++void watchFooting() {
++    Footing& f = g_footing;
++    const std::uint64_t now = GetTickCount64();
++    if (now - f.lastPollMs < 30) return;
++    f.lastPollMs = now;
++    const std::uint32_t table = readU32(g_base + (kHandleTable - kGhidraBase));
++    std::uint32_t object = 0;
++    if (table < 0x10000 || !resolvePlayer(table, object)) return;
++    if (object != f.object) {
++        f.object = object;
++        f.vars = findBehaviour(object, kFightVariablesVtable);
++        f.snap = VarsSnap{};
++        BR_LOG_INFO("[fightvars] his FightVariablesBehaviour: 0x%08X (object 0x%08X)", f.vars, object);
++    }
++    RawMessage state{};
++    std::uint8_t byte = 0;
++    const int raw = (sendRaw(false, object, kDescCollisionState, 0x10, 2, state) == 1 && state.w[0] >= 0x10000 &&
++                     safeRead(state.w[0], &byte, 1))
++                        ? (byte != 0 ? 1 : 0)
++                        : -1;
++    if (raw != f.raw) {
++        f.raw = raw;
++        f.rawSinceMs = now;
++    }
++    VarsSnap snap;
++    readFightVariables(f.vars, snap);
++    Vec3 position{}, velocity{};
++    float floorY = 0.0f;
++    const bool placed = playerPosition(position) && guestVoidFloor(floorY);
++    playerVelocity(velocity);
++    const float above = placed ? position.y - floorY : -1.0f;
++    // v0 and v1 (flags, not the timers of v2): every word that changed, at most 20 lines a second.
++    if (snap.ok && f.snap.ok) {
++        if (now - f.diffSecondMs >= 1000) {
++            f.diffSecondMs = now;
++            f.diffsThisSecond = 0;
++        }
++        for (int v = 0; v < 2; ++v) {
++            char line[700];
++            std::size_t used = 0;
++            int changed = 0;
++            const std::uint32_t count = (std::max)(snap.count[v], f.snap.count[v]);
++            for (std::uint32_t i = 0; i < count && used < sizeof(line) - 40; ++i) {
++                const std::uint32_t was = i < f.snap.count[v] ? f.snap.w[v][i] : 0xFFFFFFFFu;
++                const std::uint32_t is = i < snap.count[v] ? snap.w[v][i] : 0xFFFFFFFFu;
++                if (was == is) continue;
++                ++changed;
++                used += static_cast<std::size_t>(std::snprintf(line + used, sizeof(line) - used, " [%u] %X->%X", i, was, is));
++            }
++            if (changed != 0 && f.diffsThisSecond++ < 20) {
++                BR_LOG_INFO("[fightvars] v%d (%u words):%s; Prototype: %s, origin %.1f m over the ground box, going %s at %.1f m/s",
++                            v, snap.count[v], line, f.said == 1 ? "on the ground" : f.said == 0 ? "off the ground" : "unknown", above,
++                            velocity.y >= 0.0f ? "up" : "down", std::fabs(velocity.y));
++            }
++        }
++    }
++    f.snap = snap;
++    describeFightVariables(snap, f.varsText, sizeof(f.varsText));
++    if (f.raw != f.said && now - f.rawSinceMs >= 100) {
++        BR_LOG_INFO("[land] Prototype: %s (after %llu ms %s); his origin %.1f m over the ground box, going %s at %.1f m/s",
++                    f.raw == 1 ? "ON the ground" : f.raw == 0 ? "off the ground" : "no answer",
++                    static_cast<unsigned long long>(f.rawSinceMs - f.saidSinceMs),
++                    f.said == 1 ? "on it" : f.said == 0 ? "off it" : "unknown", above, velocity.y >= 0.0f ? "up" : "down",
++                    std::fabs(velocity.y));
++        f.said = f.raw;
++        f.saidSinceMs = f.rawSinceMs;
++    }
++}
++
+ // Game thread, every read of pad 0, with what the real pad holds.
+ void probeDash(std::uint16_t buttons, unsigned rt, int stickX, int stickY) {
++    watchFooting();
+     struct Probe {
+         bool on;
+         std::uint64_t startMs;
+@@ -7378,6 +7576,8 @@ void probeDash(std::uint16_t buttons, unsigned rt, int stickX, int stickY) {
+         int stickX, stickY;
+         unsigned rt;
+         std::uint16_t buttons, pressed;
++        int protoGround;
++        std::uint64_t protoGroundMs;
+     };
+     static Probe probe{};
+     static std::uint16_t previous = 0;
+@@ -7398,11 +7598,13 @@ void probeDash(std::uint16_t buttons, unsigned rt, int stickX, int stickY) {
+         probe.on = false;
+         BR_LOG_INFO("[dash] press #%d of 0x%04X (A=1000 B=2000 X=4000 Y=8000 LB=0100 RB=0200): his origin %.1f m above the "
+                     "ground box, going %s at %.1f m/s, stick (%.2f, %.2f), RT %u, buttons 0x%04X; sideways %.1f m/s before, "
+-                    "peak %.1f in the 700 ms after, %.1f at their end; health %.0f of %.0f",
++                    "peak %.1f in the 700 ms after, %.1f at their end; health %.0f of %.0f; Prototype had him %s for %llu ms",
+                     presses, probe.pressed, probe.above, probe.climb >= 0.0f ? "up" : "down", std::fabs(probe.climb),
+                     static_cast<float>(probe.stickX) / 32767.0f, static_cast<float>(probe.stickY) / 32767.0f, probe.rt,
+                     probe.buttons, probe.before, probe.peak, sideways, g_health.load(std::memory_order_relaxed),
+-                    g_healthMax.load(std::memory_order_relaxed));
++                    g_healthMax.load(std::memory_order_relaxed),
++                    probe.protoGround == 1 ? "ON the ground" : probe.protoGround == 0 ? "off the ground" : "unknown",
++                    static_cast<unsigned long long>(probe.protoGroundMs));
+         return;
+     }
+     Vec3 position{};
+@@ -7412,7 +7614,9 @@ void probeDash(std::uint16_t buttons, unsigned rt, int stickX, int stickY) {
+     const bool offGround = above > 1.6f || std::fabs(velocity.y) > 2.0f;
+     if ((fresh & kBtnLeftShoulder) == 0 && !offGround) return;
+     ++presses;
+-    probe = Probe{true, now, sideways, sideways, velocity.y, above, stickX, stickY, rt, buttons, fresh};
++    probe = Probe{true, now, sideways, sideways, velocity.y, above, stickX, stickY, rt, buttons, fresh,
++                  g_footing.said, now - g_footing.saidSinceMs};
++    BR_LOG_INFO("[dash] press #%d starts: vars %s", presses, g_footing.varsText);
+ }
+ 
+ // Replaces one vtable slot if it still holds the function this build is known to have there.
+@@ -7429,6 +7633,168 @@ bool patchVtableSlot(std::uintptr_t vtable, int slot, std::uintptr_t expected, v
+     return true;
+ }
+ 
++// --- Who sets and tests his fight variables (diagnostics) --------------------------------------
++// The air dash (the human, 12-03: it comes and goes; the glide stops mid-air): a jump writes the int
++// variable 4857884B.C233B5D6 (1 at the jump, +1 a dash, no third), and while the dash is gone no jump
++// writes it - the air state goes to 5E45B1BC.CD6ECA18 instead. So: every int variable set on Mercer
++// (proto VariableIntSetAction start, vtable 0x10DA9AE8 slot 5; its track +0x10 the name, +0x1C how,
++// +0x20 the operand, +0x24 kept in the save), every temporary set (VariableIntTemporarySetAction
++// 0x10DA9BA8 slots 5 / 6) and every int compare on him (VariableIntCompareCondition 0x10DC5B7C slot 9:
++// +0x10 the name, +0x18 how, +0x1C the operand) whose answer changes, with the track's address so the
++// branches can be told apart.
++// Start (slot 5) is thiscall with two stack words (ret 8, as the other actions' start); the temporary set's
++// end (slot 6) takes none (plain ret).
++using ActionStartFn = std::uint32_t(__thiscall*)(void*, std::uint32_t, std::uint32_t);
++using ActionStepFn = std::uint32_t(__fastcall*)(void*);
++using IntCompareFn = std::uint32_t(__thiscall*)(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
++ActionStartFn g_origIntSet = nullptr, g_origTempSetStart = nullptr;
++ActionStepFn g_origTempSetEnd = nullptr;
++IntCompareFn g_origIntCompare = nullptr;
++std::atomic<int> g_varLogsThisSecond{0};
++std::atomic<std::uint64_t> g_varLogSecond{0};
++
++bool varLogAllowed() {
++    const std::uint64_t now = GetTickCount64();
++    if (now - g_varLogSecond.load(std::memory_order_relaxed) >= 1000) {
++        g_varLogSecond.store(now, std::memory_order_relaxed);
++        g_varLogsThisSecond.store(0, std::memory_order_relaxed);
++    }
++    return g_varLogsThisSecond.fetch_add(1, std::memory_order_relaxed) < 60;
++}
++
++std::uint32_t actionOwner(void* self) {
++    std::uint16_t h[2] = {};
++    if (!safeRead(reinterpret_cast<std::uintptr_t>(self) + 0x28, h, sizeof(h))) return 0;
++    return (static_cast<std::uint32_t>(h[1]) << 16) | h[0];
++}
++
++const char* footingWord() {
++    return g_footing.said == 1 ? "on the ground" : g_footing.said == 0 ? "in the air" : "?";
++}
++
++void logActionVar(const char* what, void* self, std::uint32_t result) {
++    const std::uint32_t owner = actionOwner(self);
++    if (owner == 0 || owner != playerHandle() || !varLogAllowed()) return;
++    const std::uint32_t track = readU32(reinterpret_cast<std::uintptr_t>(self) + 0x1C);
++    std::uint32_t t[12] = {};
++    if (track >= 0x10000) safeRead(track + 0x10, t, sizeof(t));
++    BR_LOG_INFO("[var] %s by track 0x%08X (action 0x%08X) -> %u; track +10: %08X.%08X %X %X %X %X %X %X %X %X %X %X; %s",
++                what, track, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(self)), result, t[0], t[1], t[2], t[3],
++                t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], footingWord());
++}
++
++std::uint32_t __fastcall HookedIntSet(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b) {
++    const std::uint32_t r = g_origIntSet(self, a, b);
++    logActionVar("int set", self, r);
++    return r;
++}
++std::uint32_t __fastcall HookedTempSetStart(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b) {
++    const std::uint32_t r = g_origTempSetStart(self, a, b);
++    logActionVar("temporary set START", self, r);
++    return r;
++}
++std::uint32_t __fastcall HookedTempSetEnd(void* self) {
++    const std::uint32_t r = g_origTempSetEnd(self);
++    logActionVar("temporary set END", self, r);
++    return r;
++}
++
++std::uint32_t __fastcall HookedIntCompare(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b, std::uint32_t c,
++                                          std::uint32_t d) {
++    const std::uint32_t r = g_origIntCompare(self, a, b, c, d);
++    static int unfiltered = 0;
++    const std::uint32_t me = playerHandle();
++    // The subject comes as one of his behaviours (seen: go 0x1B0B32A0, c 0x1B0B39B0), so: inside his object.
++    const std::uint32_t go = g_footing.object;
++    const bool mine = (go != 0 && c >= go && c - go < 0x4000u) || (me != 0 && c == me);
++    if (!mine && unfiltered >= 12) return r;
++    if (!mine) ++unfiltered;
++    // One line when this condition's answer for this subject changes.
++    struct Seen { void* cond; std::uint32_t subject; std::uint8_t result; };
++    static Seen seen[512];
++    static int used = 0;
++    const std::uint8_t now = static_cast<std::uint8_t>(r & 0xFF);
++    int at = -1;
++    for (int i = 0; i < used; ++i)
++        if (seen[i].cond == self && seen[i].subject == c) { at = i; break; }
++    if (at >= 0 && seen[at].result == now) return r;
++    if (at < 0 && used < 512) at = used++;
++    if (at >= 0) seen[at] = Seen{self, c, now};
++    if (!varLogAllowed()) return r;
++    std::uint32_t w[4] = {};
++    safeRead(reinterpret_cast<std::uintptr_t>(self) + 0x10, w, sizeof(w));
++    BR_LOG_INFO("[var] compare 0x%08X: %08X.%08X how %X with %d -> %s (args %08X %08X %08X %08X%s); %s",
++                static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(self)), w[0], w[1], w[2], static_cast<int>(w[3]),
++                now ? "YES" : "no", a, b, c, d, mine ? ", him" : "", footingWord());
++    return r;
++}
++
++void installVariableHooks() {
++    static bool done = false;
++    if (done || g_base == 0) return;
++    done = true;
++    void* orig = nullptr;
++    int hits = 0;
++    if (patchVtableSlot(0x10DA9AE8u, 5, 0x1001D3A9u, reinterpret_cast<void*>(&HookedIntSet), &orig)) {
++        g_origIntSet = reinterpret_cast<ActionStartFn>(orig);
++        ++hits;
++    }
++    if (patchVtableSlot(0x10DA9BA8u, 5, 0x1004165Au, reinterpret_cast<void*>(&HookedTempSetStart), &orig)) {
++        g_origTempSetStart = reinterpret_cast<ActionStartFn>(orig);
++        ++hits;
++    }
++    if (patchVtableSlot(0x10DA9BA8u, 6, 0x10012111u, reinterpret_cast<void*>(&HookedTempSetEnd), &orig)) {
++        g_origTempSetEnd = reinterpret_cast<ActionStepFn>(orig);
++        ++hits;
++    }
++    if (patchVtableSlot(0x10DC5B7Cu, 9, 0x1004647Au, reinterpret_cast<void*>(&HookedIntCompare), &orig)) {
++        g_origIntCompare = reinterpret_cast<IntCompareFn>(orig);
++        ++hits;
++    }
++    BR_LOG_INFO("[var] fight variable hooks: %d of 4 in place", hits);
++}
++
++// Prototype's map edge. HeliBoundaryStatusCondition (vtable 0x10DAC7E4, evaluate slot 9 = thunk 0x1001318D ->
++// 0x1009E620, thiscall, 4 stack words, ret 0x10) asks the boundary manager (*0x11263AB0, status 0x10360C20, its
++// only caller) where the subject stands: 0 inside Manhattan's inner region, 1 between inner and outer, 2 outside
++// both, -1 no boundary, and answers "status == wanted" (wanted at +0xC). Mercer's fight data has nodes A658E73E /
++// 07603E55 ("0DAF708A == 0 and status 1 or 2") that run node 7A040919, which sets his air-dash counter 4857884B to 2
++// and leaves the air moves off; seen 2026-12-03 when Los Santos travel took his Prototype-space x past ~600.
++// The world here is GTA's, so Prototype's island edge does not exist: every subject is answered as inside (0).
++using BoundaryStatusFn = std::uint32_t(__thiscall*)(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
++BoundaryStatusFn g_origBoundaryStatus = nullptr;
++std::atomic<int> g_boundaryOverrides{0};
++
++std::uint32_t __fastcall HookedBoundaryStatus(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b,
++                                              std::uint32_t c, std::uint32_t d) {
++    std::int32_t wanted = 0;
++    if (!safeRead(reinterpret_cast<std::uintptr_t>(self) + 0xC, &wanted, sizeof(wanted)))
++        return g_origBoundaryStatus(self, a, b, c, d);
++    const std::uint32_t mine = (wanted == 0) ? 1u : 0u;
++    const std::uint32_t real = g_origBoundaryStatus(self, a, b, c, d) & 0xFFu;
++    if (real != mine) {
++        const int n = ++g_boundaryOverrides;
++        if (n == 1 || n % 500 == 0)
++            BR_LOG_INFO("[boundary] Prototype's map edge would answer %s for 'status %d' (subject 0x%08X); answered "
++                        "as inside the map (%d times so far)",
++                        real ? "YES" : "no", wanted, c, n);
++    }
++    return mine;
++}
++
++void installMapBoundaryHook() {
++    static bool done = false;
++    if (done || g_base == 0) return;
++    done = true;
++    void* orig = nullptr;
++    if (patchVtableSlot(0x10DAC7E4u, 9, 0x1001318Du, reinterpret_cast<void*>(&HookedBoundaryStatus), &orig)) {
++        g_origBoundaryStatus = reinterpret_cast<BoundaryStatusFn>(orig);
++        BR_LOG_INFO("[boundary] map-edge condition hooked: Mercer is always inside Prototype's map");
++    } else {
++        BR_LOG_WARN("[boundary] map-edge condition NOT hooked (vtable 0x10DAC7E4 slot 9 not as expected)");
++    }
++}
++
+ void installFightHooks() {
+     if (g_fightHooked.load() || g_base == 0) return;
+     int hits = 0;
+@@ -8794,6 +9160,7 @@ void runSimJobs() {
+         calls = runs = 0;
+     }
+     runWallJob();
++    runLabGotoJob();
+     runVoidWorldJob();
+     runColliderJob(g_floorCollider);
+     runColliderJob(g_wallCollider);
+@@ -9786,6 +10153,8 @@ void installXInputHook() {
+ 
+     installObstacleSurvey();
+     installFightHooks();
++    installVariableHooks();
++    installMapBoundaryHook();
+     installChainGuard();
+     installSpikeGroundHook();
+ }

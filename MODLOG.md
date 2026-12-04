@@ -8506,3 +8506,101 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
 - Bug reported by the user [run]: attacking civilians while disguised as one gives no wanted stars. Listed as a known issue (README, CHANGELOG); not fixed.
 - Rights check: ReShadeUI.fxh dropped (nothing includes it; crosire/reshade-shaders states no licence); shipped third-party now Ultimate ASI Loader (MIT) and ReShade.fxh (CC0), compiled-in nlohmann/json and ReShade add-on headers (MIT); ScriptHookV SDK never shipped. LICENSE holder: Tendo432-Dev and the Mercer Mode contributors.
 - Named Mercer Mode: repo mercer-mode-gtav, zip MercerMode-GTAV-0.1.0.zip (um publish check: PASS, 26 files). Installer's last line points at Uninstall.cmd.
+
+## 2026-12-03 evening - "the airdash again randomly stopped working" (release install, GTA 24412 / Prototype 13316, both from 15:42)
+- READ (guest `[dash] press` lines, A with RT held in the air): no stretch where it was gone. Of the last 20 such
+  presses, 11 burst (e.g. #449 3.5 -> 14.4, #452 1.9 -> 11.7, #455 4.2 -> 10.6 m/s sideways, the newest ones). The misses
+  were at 2377 - 3289 of 2700 health, so not the half-health rule. They look like a second A in the same jump: the
+  sideways speed doesn't rise (#419 14.0 -> 14.0, #446 15.2 -> 15.2) or he is at the top of a jump (#418, #426). That fits
+  Prototype's one-air-dash-per-jump rule. Not the stuck state of 2026-10 (every dash at ~5 m/s and glide capped until
+  Prototype restarted): bursts of 10 - 15 m/s still came at the end. Nothing changed. Waiting for a time-stamped miss
+  on a fresh jump.
+- CORRECTION, 19:01 (the human: "it randomly started working and now its not again"): it is real. READ: presses #571 - 574
+  burst (7.0 -> 14.7, 2.8 -> 14.2 m/s) at 1350 of 2700, exactly half; then #580 - 585, all with RT, 14 - 37 m up, at
+  1935 of 2700 (72%), all fail (16.1 -> 17.1, 15.3 -> 15.5, 9.1 -> 9.1, 14.2 -> 14.2). So health doesn't decide it, and
+  the session-29 "gone at half" rule doesn't hold here either. Cause NOT found. Guess (not shown): Prototype gives back the
+  per-jump air dash only on a landing it counts as one, and some landings on Los Santos (feed boxes, the ground
+  follow) don't. The press log can't show that. Next: log his locomotion state (engine::AnimationQueryLocomotionStateMessage
+  0x10D94690) with each press and at each landing.
+- BUILT, Prototype only (19:06, not run yet), to test the human's guess "prototype isn't recognizing we have landed":
+  `[land]` logs each change (held 100 ms) of Prototype's own on-the-ground byte (CharacterQueryCollisionStateMessage, as
+  the Groundspike reads it), with the bridge's height over the ground box and vertical speed. `[fightvars]` dumps his
+  proto::FightVariablesBehaviour (vtable 0x10D95A4C; ctor 0x10068C20: vectors at +0xC/+0x1C/+0x2C, float +0x3C) when it
+  changes, at most 4 a second. Each `[dash]` press now says what Prototype had him as (on or off the ground, for how
+  long) and the vars at its start and end. Deployed to %LOCALAPPDATA%\umlab\release-0.1.0\dist (the release DLL kept
+  as prototype_headless.dll.release). Nothing crosses the bridge differently: CONTRACT unchanged.
+- READ (Ghidra Query220, games closed; the human's leave): proto::FightVariablesBehaviour handles message 0x23 (sub
+  0-9: set/clear variables), 2 and 0x39; its update (slot 4, 0x10066C90) runs the +0x2C vector's 16-byte entries
+  (+8 a timer, +0xC count up/down) and fires a FightEventMessage when one crosses zero - timers, so a "used this jump"
+  flag would show there. How Prototype itself decides a jump has landed (HunterLandedAction's update, 0x100D7B80): it
+  asks CharacterQueryCollisionStateMessage and, only when the first byte (on the ground) is set, sends
+  SetJumpLandedMovementMessage (0x26 sub 0x55). So that byte, which `[land]` now logs, is the engine's own "landed".
+  AirDodgeAction is an enemy's (target-based) move, not his air dash; "AirDash" / "AirDash2" are unlockable names.
+- RUN (both real games, 19:10-19:17, the first logging build): the human, "it stopped again". READ: presses #1 - #31 burst,
+  #32 - #40 mostly not (#34 5.2 -> 6.8, #36 4.6 -> 5.6, #38 / #39 / #40 none), health 1890 all along. Prototype's
+  on-the-ground byte is OFF for whole 10 - 20 s stretches of roof running (e.g. 17.2 s, 20.6 s, 16.3 s) and dashes burst
+  many times inside each one, so that byte is not what gives the dash back. The guess "Prototype doesn't see the landing"
+  is not shown. v2 (the timers) is the same at working and failing presses. v0 (0xE0 bytes) and v1 (0xF0 bytes) were
+  over the 32-word dump limit and are not read yet.
+- BUILT 19:19 (Prototype only, deployed to release-0.1.0\dist): v0 / v1 / v2 dumped whole (up to 64 words each) at
+  each press; `[fightvars] vN` lines list every v0 / v1 word that changes (at most 20 lines a second).
+- RUN 2 (19:20-19:29, the full-dump build): the human, "it stopped again", then "sometimes it stops midair mid glide".
+  READ: v0 is a table of 16-byte entries (8-byte name hash, value, a 0/1 word). The air dash's per-jump counter is
+  4857884B.C233B5D6. A jump writes it with 1, each dash adds 1, a third press does nothing (#11, #13, #16 at 2), and it
+  is replaced on landing (by 46A4B619.21F6A850, which looks like "on the ground"). While the dash works, every jump
+  writes it. While it fails (lines 3286 - 8220 and after 9952), no jump writes it at all. The air state then goes to
+  5E45B1BC.CD6ECA18 instead (value 1 in the air, 0 on the ground), which looks like "falling": the jump is not counted
+  as a jump. It went wrong at line 3063 (4857 -> D1203389, his fall at 64 m/s from about 100 m), then 79419A0A, then
+  A65B9CE1 = 1 (at a grab and consume), which stayed in that slot. It came back at 8220 by itself, with no event the
+  log names. Run 1 broke with no consume, so the consume is not the cause. Names of the hashes: not known.
+  Next: hook FightVariablesBehaviour's set-variable message (0x23 sub 1 / 3, slot 6 0x10067C70 -> 0x10066530 /
+  0x100667D0) and log who writes 4857 / 5E45 (the move or track and its caller). That shows which jump branch
+  runs and what chooses it.
+- READ (Ghidra Query221 / 222, games closed; the human's leave to restart): v0 is the int variables (16 bytes: core::Name,
+  int, a byte "kept in the save"), v1 the name variables (24 bytes), v2 the float timers. The table is fixed-size; a
+  lookup (0x100663E0) reuses the last entry whose name is empty or whose value is 0, so entries move about and a set
+  is dropped only if all are in use (they never were). Set by proto VariableIntSetAction (0x10DA9AE8, start slot 5 =
+  0x10128E50: track +0x10 name, +0x1C how, +0x20 operand, +0x24 kept), VariableIntTemporarySetAction (0x10DA9BA8,
+  slots 5 / 6, start / restore; asks GetGrabbedObjectMessage) and read by VariableIntCompareCondition (0x10DC5B7C slot 9
+  = 0x10128670, thiscall, 4 stack words: +0x10 name, +0x18 how, +0x1C operand).
+- BUILT 19:4x (Prototype only, deployed): `[var]` lines for every int set / temporary set on Mercer (the track's
+  address and words) and every int compare on him whose answer changes (at most 60 lines a second). Games closed by
+  PID (GTA 696, Prototype 39392) and GTA started again through Steam.
+- CRASH (19:40, 19:42, mine): the `[var]` build crashed Prototype at the first int set (EIP 0x3C92D129). The actions' start
+  (slot 5) is thiscall with two stack words (ret 8 at 0x10128EF2 / 0x101295AA) and my hook took none. FIXED: the starts
+  are hooked as thiscall(self, a, b); the temporary set's end (plain ret) takes none. The compare's subject is one of
+  his behaviours (go 0x1B0F32A0, c 0x1B0F39B0), so "him" now means c inside his object. Prototype restarted alone
+  (Start-Bridge -SkipGtaLaunch -NoStoryModeWait, GTA 47100 kept): running (PID 38096), no new crash, `[var]` lines for him.
+- RUN 3 (19:4x-19:55, the `[var]` build): the human, "its broken now". READ: presses #16 - #22 dashed; #23 - #40 never did
+  (no `+1` track 0x1BF4CA90, no "air press" track 0x1BF4F950; each press ran node 726D773B / track 0x1BF56100 instead,
+  and the 4857 compares were never asked again). It broke right after track 0x1BF61060 set 4857 to 2 (the only time it
+  ran). Mercer's Prototype-space position (`[backend] source=PROTOTYPE`) at the presses: every dash at x < ~600; the
+  break at x 617; every later press at x 634 - 1377 (he kept going the same way across Los Santos).
+- READ (live fight data through ReadProcessMemory, read-only; RTTI names from the DLL): his tree is fight::Chunk ->
+  Bank / Store / Node (+0x18 parent, +0x1C first child, +0x20 next, +0x28 condition count, +0x2C conditions linked by
+  +4, +0x30 tracks linked by +4). The dash is node 1F4EE86F: "4857 == 0" or ["AirDash2" unlockable and "4857 == 1"].
+  Store EFA5A02E has nodes A658E73E / 07603E55: "0DAF708A == 0" and HeliBoundaryStatusCondition 1 or 2 -> Execute
+  node 7A040919 (tracks 0x1BF61060 / 90 / C0: 4857 = 2, 46A4B619 = 1, 70B8B84A = 1). HeliBoundaryStatusCondition
+  (vtable 0x10DAC7E4, slot 9 thunk 0x1001318D -> 0x1009E620) asks the boundary manager (*0x11263AB0, 0x10360C20, called
+  only from there): 0 inside Manhattan's inner region, 1 between inner and outer, 2 outside both, -1 none. So the
+  dash stops when Los Santos travel carries his Prototype position past Prototype's island edge, and comes back when
+  he returns inside: the "random" stop and return, and the stop mid-glide.
+- FIXED (built 19:57, Prototype only, deployed to release-0.1.0\dist): `installMapBoundaryHook` answers every
+  HeliBoundaryStatusCondition as status 0 (inside the map). The world is GTA's; Prototype's island edge has no place
+  in it. Each override is counted (`[boundary]` line at the 1st and every 500th). Prototype restarted alone (killed
+  PID 38096; Start-Bridge -SkipGtaLaunch -NoStoryModeWait; GTA 47100 kept): running as PID 20440, log line
+  "[boundary] map-edge condition hooked". In-game check pending.
+- RUN 4 (20:0x, the boundary build, PID 20440): ~115 presses over Prototype x -615 .. 81, z -726 .. 406; every press
+  dashed or was a third press in one jump; no `[boundary]` override needed (never reached the edge that way). The human:
+  "do a better test" / "teleport me". The GTA-side `gta_goto.txt` cannot do it (GTA re-anchors; Prototype's position
+  stays), so ADDED `prototype_goto.txt` (LAB, Prototype space, `callTeleport` like the walls).
+- VERIFIED (both real games, 20:0x, PID 8860): `prototype_goto.txt` = `900 -8` -> "[goto] Mercer put at Prototype
+  (900.0, 599.3, -8.0) ... ok", GTA "[follow] Prototype position jumped 884 m - re-anchoring", then "[boundary]
+  Prototype's map edge would answer YES for 'status 2' ...; answered as inside the map". The human pressed: 9 presses,
+  7 dashes, 13 jump resets, 0 edge exhausts, last dash at x 1175 (500 overrides by then). Before the fix: 0 dashes from
+  18 presses at x 634 - 1377. THE AIR DASH IS FIXED.
+- TRIMMED: the `[var]` / `[fightvars]` / `[land]` diagnostics are gone from the source (kept as
+  notes/patches/airdash-diagnostics-2026-12-03.patch); kept the boundary hook and `prototype_goto.txt`. Built 20:09,
+  deployed to release-0.1.0\dist (also as prototype_headless.dll.release), Prototype restarted (PID 22444): no `[var]`
+  lines, "[boundary] map-edge condition hooked", goto to x 900 -> "[boundary] ... answered as inside the map". Seen.
+  Docs: DEVELOPING (toggle row), FEATURES (air dash row), FIELD-NOTE (gotcha 37 solved), CHANGELOG.

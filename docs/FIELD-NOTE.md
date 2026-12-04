@@ -312,9 +312,17 @@ simulation and render, not a reimplementation.
     the guest stays itself. Find out first whether a report is the bridge deviating or the guest
     being the guest.
 37. **A 1 Hz log cannot tell you which button failed.** An ability (the air dash) vanished
-    mid-session and came back with a fresh guest process; the cause was not found. Two guesses
-    made from screenshots and from memory of the game were both wrong (a power that removes it; the
-    button it is on). Log every press with the state around it before theorising.
+    mid-session and came back later. Two guesses made from screenshots and from memory of the game
+    were both wrong (a power that removes it; the button it is on), and so was a third ("the guest
+    does not see the landing"). Log every press with the state around it before theorising. The
+    cause (found 2026-12-03, fixed and seen in game): **the guest's own map edge.** Mercer's
+    guest-space position wanders with his host travel; past Manhattan's boundary (x ~ 600 from the
+    start, heading +x) Prototype's fight data (HeliBoundaryStatusCondition -> a node that sets the
+    dash counter to 2) takes the air moves away, and they return when he wanders back in. Found by
+    walking the guest's live fight tree (fight::Node / Bank, RTTI-named vtables, conditions linked
+    by +4) with ReadProcessMemory instead of guessing; the bridge now answers that condition as
+    "inside", since the host's world has no such edge. Any guest rule keyed to its own map
+    (boundaries, out-of-bounds, streaming) will bite a passthrough once the player roams.
 38. **The guest's mechanics need guest objects: mirror the host's entities instead of imitating the
     mechanic.** Grab, carry, throw, consume, lock-on and disguise were first imitated on GTA's side
     (GTA picked the victim, attached it, added health) and never felt like Prototype. What worked:
@@ -457,7 +465,7 @@ objects took about 25 more sessions (2026-10-13 to 2026-11-26).
   become terraces of boxes, the box set is re-cut whenever the anchor's height offset moves, nothing
   thinner than a 2 m cell exists for Mercer, and the guest's ground plane ends 1000 m from its origin.
 - The engine crash after ~30 min.
-- Why the air dash stopped mid-session once (gotcha 37), and stray effect draws (steam) that pass the
+- Stray effect draws (steam) that pass the
   "near the player" test while he swings.
 - Feet: on the ground on streets, slopes and a pitched roof (seen in game, 2026-10-25), but 0.8 - 0.9 m
   above a sloping object face, where one flat top per 2 m cell cannot follow it.

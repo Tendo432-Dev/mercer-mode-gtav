@@ -26,6 +26,8 @@ Supported: GTA V Legacy (Steam) with ScriptHookV, ReShade 6.8 or newer with full
   Prototype's stand-in showing through; disguise bodies are posed whichever skeleton layout GTA uses.
 - Any monitor shape: Mercer is projected with GTA's real aspect ratio (it was always 16:9, from GTA's
   1280x720 virtual screen); a Prototype set above 5120x2880 is named in the log instead of Mercer silently missing.
+- Fixed: the air dash and glide stopping "at random" after travelling a long way. Prototype's own map edge (Manhattan's
+  boundary) took the air moves away once his Prototype position drifted past it; that check now always says inside.
 - Released as Mercer Mode (`MercerMode-GTAV-<version>.zip`). ReShadeUI.fxh is no longer shipped (unused, no stated licence).
 
 Known issue: attacking civilians while disguised as one gives no wanted stars yet.

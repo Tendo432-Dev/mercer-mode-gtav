@@ -1171,6 +1171,72 @@ void runWallJob() {
     }
 }
 
+// LAB: prototype_goto.txt (Prototype folder), written while the bridge runs = "x z" or "x y z" (Prototype
+// space, as `[backend] source=PROTOTYPE pos=` prints it): Mercer is put there once, facing as he faces, so a test
+// can reach a place in Prototype's world (e.g. past its map edge) without the trip. A file left from an earlier
+// run does nothing. GTA's movement re-anchors on a jump that big ("[follow] Prototype position jumped"), so in
+// Los Santos he stays where he is; only his Prototype-space position moves.
+void runLabGotoJob() {
+    static std::uint64_t last = 0;
+    static bool first = true;
+    static FILETIME seen{};
+    const std::uint64_t now = GetTickCount64();
+    if (now - last < 1000) return;
+    last = now;
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    const bool have = GetFileAttributesExA("prototype_goto.txt", GetFileExInfoStandard, &info) != 0;
+    const FILETIME stamp = have ? info.ftLastWriteTime : FILETIME{};
+    const bool changed = stamp.dwLowDateTime != seen.dwLowDateTime || stamp.dwHighDateTime != seen.dwHighDateTime;
+    seen = stamp;
+    if (first) {
+        first = false;
+        return;
+    }
+    if (!have || !changed) return;
+    float v[3] = {};
+    int got = 0;
+    if (FILE* f = std::fopen("prototype_goto.txt", "r"); f != nullptr) {
+        got = std::fscanf(f, "%f %f %f", &v[0], &v[1], &v[2]);
+        std::fclose(f);
+    }
+    const std::uint32_t handle = g_bindingHandle.load(std::memory_order_relaxed);
+    const std::uint32_t pm = g_playerMatrix.load(std::memory_order_relaxed);
+    float m[16];
+    if (handle == 0 || pm < 0x10000u || !safeRead(pm, m, sizeof(m))) {
+        BR_LOG_WARN("[goto] prototype_goto.txt: Mercer not bound yet");
+        return;
+    }
+    float x = 0.0f, y = m[13], z = 0.0f;
+    if (got == 3) {
+        x = v[0];
+        y = v[1];
+        z = v[2];
+    } else if (got == 2) {
+        x = v[0];
+        z = v[1];
+    } else {
+        BR_LOG_WARN("[goto] prototype_goto.txt: want \"x z\" or \"x y z\"");
+        return;
+    }
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || std::fabs(x) > 20000.0f || std::fabs(y) > 5000.0f ||
+        std::fabs(z) > 20000.0f) {
+        BR_LOG_WARN("[goto] prototype_goto.txt: (%f, %f, %f) is out of range", x, y, z);
+        return;
+    }
+    float dx = m[0], dz = m[2];
+    const float len = std::sqrt(dx * dx + dz * dz);
+    if (len < 1e-4f) {
+        dx = 1.0f;
+        dz = 0.0f;
+    } else {
+        dx /= len;
+        dz /= len;
+    }
+    const bool ok = callTeleport(handle, x, y, z, dx, 0.0f, dz);
+    BR_LOG_INFO("[goto] Mercer put at Prototype (%.1f, %.1f, %.1f) from (%.1f, %.1f, %.1f) -> %s", x, y, z, m[12], m[13], m[14],
+                ok ? "ok" : "FAULTED (caught)");
+}
+
 // --- Obstacle survey (feature 3): what Mercer's wall sensor sees --------------------------
 // ObstacleColliderTypeCondition::evaluate (0x100F97B0, thiscall, ret 0x10) gets the wall-sensor
 // context (type 0x21007) as its 3rd stack arg: obstacle GameObject handle at +0x0C (internal
@@ -7429,6 +7495,47 @@ bool patchVtableSlot(std::uintptr_t vtable, int slot, std::uintptr_t expected, v
     return true;
 }
 
+// Prototype's map edge. HeliBoundaryStatusCondition (vtable 0x10DAC7E4, evaluate slot 9 = thunk 0x1001318D ->
+// 0x1009E620, thiscall, 4 stack words, ret 0x10) asks the boundary manager (*0x11263AB0, status 0x10360C20, its
+// only caller) where the subject stands: 0 inside Manhattan's inner region, 1 between inner and outer, 2 outside
+// both, -1 no boundary, and answers "status == wanted" (wanted at +0xC). Mercer's fight data has nodes A658E73E /
+// 07603E55 ("0DAF708A == 0 and status 1 or 2") that run node 7A040919, which sets his air-dash counter 4857884B to 2
+// and leaves the air moves off; seen 2026-12-03 when Los Santos travel took his Prototype-space x past ~600.
+// The world here is GTA's, so Prototype's island edge does not exist: every subject is answered as inside (0).
+using BoundaryStatusFn = std::uint32_t(__thiscall*)(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
+BoundaryStatusFn g_origBoundaryStatus = nullptr;
+std::atomic<int> g_boundaryOverrides{0};
+
+std::uint32_t __fastcall HookedBoundaryStatus(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b,
+                                              std::uint32_t c, std::uint32_t d) {
+    std::int32_t wanted = 0;
+    if (!safeRead(reinterpret_cast<std::uintptr_t>(self) + 0xC, &wanted, sizeof(wanted)))
+        return g_origBoundaryStatus(self, a, b, c, d);
+    const std::uint32_t mine = (wanted == 0) ? 1u : 0u;
+    const std::uint32_t real = g_origBoundaryStatus(self, a, b, c, d) & 0xFFu;
+    if (real != mine) {
+        const int n = ++g_boundaryOverrides;
+        if (n == 1 || n % 500 == 0)
+            BR_LOG_INFO("[boundary] Prototype's map edge would answer %s for 'status %d' (subject 0x%08X); answered "
+                        "as inside the map (%d times so far)",
+                        real ? "YES" : "no", wanted, c, n);
+    }
+    return mine;
+}
+
+void installMapBoundaryHook() {
+    static bool done = false;
+    if (done || g_base == 0) return;
+    done = true;
+    void* orig = nullptr;
+    if (patchVtableSlot(0x10DAC7E4u, 9, 0x1001318Du, reinterpret_cast<void*>(&HookedBoundaryStatus), &orig)) {
+        g_origBoundaryStatus = reinterpret_cast<BoundaryStatusFn>(orig);
+        BR_LOG_INFO("[boundary] map-edge condition hooked: Mercer is always inside Prototype's map");
+    } else {
+        BR_LOG_WARN("[boundary] map-edge condition NOT hooked (vtable 0x10DAC7E4 slot 9 not as expected)");
+    }
+}
+
 void installFightHooks() {
     if (g_fightHooked.load() || g_base == 0) return;
     int hits = 0;
@@ -8794,6 +8901,7 @@ void runSimJobs() {
         calls = runs = 0;
     }
     runWallJob();
+    runLabGotoJob();
     runVoidWorldJob();
     runColliderJob(g_floorCollider);
     runColliderJob(g_wallCollider);
@@ -9786,6 +9894,7 @@ void installXInputHook() {
 
     installObstacleSurvey();
     installFightHooks();
+    installMapBoundaryHook();
     installChainGuard();
     installSpikeGroundHook();
 }

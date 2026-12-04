@@ -40,7 +40,7 @@ the next reader can find the system.
 | Jump, charged jump, wall jump | [JumpAction, JumpCharged, WallJumpAction] | done [run] |
 | Wall run up Los Santos buildings | [MagneticBoots* actions] on the feed's Building colliders | done [run] |
 | Vaulting cars and low obstacles while sprinting | [ObstacleTestAction, Obstacle* conditions] on the feed's vehicle boxes and the car stand-ins | done [run: "cars are being vaulted now"; 10-17: over a parked car and onto a wall behind it, no Prototype car in 4 frames]. Needs a run-up (from 4 m he stopped against the car) |
-| Air dash, double air dash, glide | [AirDash, AirDash2, Glide] | done [run]. Prototype's own rule: gone at half health or less |
+| Air dash, double air dash, glide | [AirDash, AirDash2, Glide] | done [run]. Prototype's own rule: gone at half health or less. Past Prototype's map edge (Los Santos travel moves his Prototype position) Prototype took the air moves away; the bridge answers that boundary check as inside the map: **SEEN** 2026-12-03, 7 dashes from 9 presses at Prototype x 900 - 1175 (before: none past x ~ 617) |
 | Running downhill, dropping off a roof edge | GTA moves the guest's ground under him | done [run] |
 | Hard landing, sprint steps cracking what is under him | [FootstepDamageAction, world-damage rays] -> `WORLD_DAMAGE` -> car dents | done [run] |
 | Dive roll / dodge | [DiveRoll] | **in GTA**, as far as seen [run, 10-19, Legion Square, %TEMP%\umlab\gta_dodge2_sheet.png]: locked on (LT) he takes his combat stance, and A with the stick to the side is a quick sideways leap (onto the low wall beside him, landing dust) - Prototype's own move; whether it is the DiveRoll action by name is not checked. LB on the ground is no dodge: held, it opens the power wheel |
