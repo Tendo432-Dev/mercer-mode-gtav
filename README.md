@@ -2,6 +2,8 @@
 
 **Alex Mercer from Prototype (2009) in GTA V's Los Santos.**
 
+![Alex Mercer standing on the roller coaster at the Del Perro Pier, Los Santos](docs/images/mercer-pier.jpg)
+
 Play as Alex Mercer from **Prototype (2009)** inside **GTA V's Los Santos**.
 
 The real Prototype runs alongside GTA V and stays in charge of Mercer: his movement, wall running, gliding,

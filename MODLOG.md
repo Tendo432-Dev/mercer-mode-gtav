@@ -8631,3 +8631,7 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
   at 1.3 m/s. Set by hand to 4 m: settled within a second, GTA took Prototype's camera. FIXED in the catch-up: over
   30 m it is set to the first eye's distance (else 4 m). SEEN at the next restart (PID 29036): "distance behind him was
   455 m: set to 4.0 m", "169 m: set to 4.0 m", no "using GTA's camera" warnings after it.
+- RELEASE (21:1x): the human: "go ahead and continue with the release" and gave a screenshot (Mercer on the Del Perro
+  Pier coaster), added as docs/images/mercer-pier.jpg at the top of the README. Release zip sha256 FB2C6CB5...; um
+  publish check: only our own files matching their installed copies (GTA 5, Prototype 2), 0 WARN. Pushed main; v0.1.0
+  created as a DRAFT release with the zip for the human to publish.
