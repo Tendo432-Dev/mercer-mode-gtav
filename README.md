@@ -9,9 +9,12 @@ Play as Alex Mercer from **Prototype (2009)** inside **GTA V's Los Santos**.
 The real Prototype runs alongside GTA V and stays in charge of Mercer: his movement, wall running, gliding,
 powers, Devastators, grabs, throws, consumes, disguises and health all come from Prototype itself. GTA V is the
 world. Its streets and buildings are what he runs on, its people, cars and helicopters are what he fights, grabs
-and consumes, and the picture you see is GTA's with Mercer drawn in, lit by GTA's sun.
+and consumes, and the picture you see is GTA's with Mercer drawn in.
 
-**Single player only. Never use this in GTA Online.**
+More of a Research project really its still a bit buggy with the parkour but I cant really keep working on it so I might aswell post it, Enjoy!
+
+
+**Single player only**
 
 - [What you need](#what-you-need)
 - [Before you install](#before-you-install)
