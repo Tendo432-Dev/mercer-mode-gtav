@@ -28,7 +28,11 @@ Supported: GTA V Legacy (Steam) with ScriptHookV, ReShade 6.8 or newer with full
   1280x720 virtual screen); a Prototype set above 5120x2880 is named in the log instead of Mercer silently missing.
 - Fixed: the air dash and glide stopping "at random" after travelling a long way. Prototype's own map edge (Manhattan's
   boundary) took the air moves away once his Prototype position drifted past it; that check now always says inside.
-- Fixed: the camera sometimes having to "find" Mercer at the start (its catch-up gave up while the camera was moving).
+- Fixed: the camera sometimes having to "find" Mercer at the start (its catch-up gave up while the camera was moving),
+  including after a hospital respawn and after a Prototype-only restart (the camera's own distance behind him was left
+  hundreds of metres long).
+- Fixed: GTA's person vanishing in the middle of some executions. A body that dies in his grip now stays until
+  Prototype's absorb ends (his heal), a cut ends it at once, and at his health cap (no heal) it goes after 3 s.
 - Released as Mercer Mode (`MercerMode-GTAV-<version>.zip`). ReShadeUI.fxh is no longer shipped (unused, no stated licence).
 
 Known issue: attacking civilians while disguised as one gives no wanted stars yet.

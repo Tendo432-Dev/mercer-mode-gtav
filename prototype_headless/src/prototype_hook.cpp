@@ -4451,7 +4451,18 @@ constexpr float kFlungRestSpeed = 0.5f;             // m/s
 // going this fast (m/s; his shove is the sprint's - walking into someone only nudges them, and seen
 // with both games: a walk-up nudged a stand-in 0.3 m and GTA's person went down).
 constexpr float kShoveMin = 0.25f, kShoveReach = 2.5f, kShoveSpeed = 6.0f;
-constexpr std::uint64_t kConsumedAfterMs = 350;     // dead in his grip this long = consumed
+constexpr std::uint64_t kConsumedAfterMs = 350;     // dead in his grip at least this long before it can be consumed
+// ... and consumed when Prototype's absorb heals him (his health up by kConsumeHealShare of his bar or more), or after
+// kConsumedLatestMs dead in his grip. Seen 12-03 (`[execdiag]`): the body stays in his hand, still animated, for 7 - 8 s
+// after death; the absorb's heal (+322 of 2700) lands 1.8 - 3.5 s after it. The old rule (consumed at 350 ms) hid
+// GTA's person while Prototype was still playing the execution ("civs disappearing during certain executions").
+constexpr std::uint64_t kConsumedLatestMs = 5000;
+constexpr float kConsumeHealShare = 0.05f;
+// With his health over-healed to its cap (seen: 3863 of 2700, 143%) the absorb heals nothing, so there is no heal to wait
+// for: consumed after kConsumedCappedMs instead, about when the heal would have landed (seen 12-03: bodies "floating
+// around being pulled into mercer" for the whole 5 s).
+constexpr float kOverhealCap = 1.43f;
+constexpr std::uint64_t kConsumedCappedMs = 3000;
 constexpr std::uint64_t kConsumedKeepMs = 9000;     // the consume animation still uses the object
 constexpr float kHipsAboveGround = 1.0f;            // a standing pedestrian's origin (seen: 601.0 on a floor at 600)
 
@@ -4536,6 +4547,7 @@ struct Person {
     std::int32_t state;
     bool dead;
     std::uint64_t seenMs, stateMs, deadHeldMs, slowMs, sampleMs;
+    float healthAtDeath = 0.0f;   // Mercer's health when it died in his grip (his absorb's heal ends the hold)
     float host[3], hostFacing[2];
     float at[3], sample[3], facing[2], velocity[3], health, fullHealth;
     float forward[3] = {0.0f, 0.0f, 1.0f}, up[3] = {0.0f, 1.0f, 0.0f};   // its matrix' -z and +y (a loose object's tumble)
@@ -5156,6 +5168,11 @@ std::uint32_t __fastcall HookedShootStart(void* self, void* /*edx*/, std::uint32
     return g_origShootStart(self, a, b);
 }
 
+// The last body Prototype cut (handle) and when: a cut of the one in his grip is his consume with a cut (claws),
+// which drops the halves out of his hand before the absorb's heal lands (seen 12-03).
+std::atomic<std::uint32_t> g_lastGibBody{0};
+std::atomic<std::uint64_t> g_lastGibMs{0};
+
 std::uint32_t __fastcall HookedSpawnGibStart(void* self, void* /*edx*/, std::uint32_t a, std::uint32_t b) {
     ++t_inSpawnGib;
     t_gibSpawnedCount = 0;
@@ -5170,6 +5187,8 @@ std::uint32_t __fastcall HookedSpawnGibStart(void* self, void* /*edx*/, std::uin
     if (track >= 0x10000) safeRead(track + 0x20, tw, sizeof(tw));
     float off[3];
     std::memcpy(off, &tw[4], sizeof(off));
+    g_lastGibBody.store(body, std::memory_order_relaxed);
+    g_lastGibMs.store(GetTickCount64(), std::memory_order_relaxed);
     char who[48];
     bodyLabel(body, who, sizeof(who));
     float bodyAt[3] = {};
@@ -6915,11 +6934,28 @@ void runPeopleJob() {
             else if (shoved) next = people::kFlung;
             break;
         case people::kHeld:
-            if (!inHand) {
+            if (!thing && person.handle == g_lastGibBody.load(std::memory_order_relaxed) &&
+                GetTickCount64() - g_lastGibMs.load(std::memory_order_relaxed) < 1500) {
+                next = people::kConsumed;   // cut in his grip: his consume with a cut, whatever the heal does
+                BR_LOG_INFO("[people] %s %d: cut in his grip - consumed (a consume with a cut)", kindName(person), person.id);
+            } else if (!inHand) {
                 next = people::kFlung;
             } else if (person.dead && !thing) {
-                if (person.deadHeldMs == 0) person.deadHeldMs = now;
-                if (now - person.deadHeldMs >= kConsumedAfterMs) next = people::kConsumed;
+                const float his = g_health.load(std::memory_order_relaxed), hisMax = g_healthMax.load(std::memory_order_relaxed);
+                if (person.deadHeldMs == 0) {
+                    person.deadHeldMs = now;
+                    person.healthAtDeath = his;
+                }
+                const bool healed = hisMax > 0.0f && his - person.healthAtDeath >= kConsumeHealShare * hisMax;
+                const bool capped = hisMax > 0.0f && kOverhealCap * hisMax - person.healthAtDeath < kConsumeHealShare * hisMax;
+                const std::uint64_t held = now - person.deadHeldMs;
+                if ((healed && held >= kConsumedAfterMs) || (capped && held >= kConsumedCappedMs) || held >= kConsumedLatestMs) {
+                    next = people::kConsumed;
+                    BR_LOG_INFO("[people] %s %d: consumed %llu ms after it died in his grip (%s)", kindName(person), person.id,
+                                static_cast<unsigned long long>(held),
+                                healed ? "his absorb healed him" : capped ? "his health at its cap: no heal to wait for"
+                                                                          : "no heal seen: the latest");
+                }
             }
             break;
         case people::kFlung: {
@@ -8828,6 +8864,9 @@ void jobMark(JobPart part, double& from) {
 // keeps its place behind him). Only when the layout reads as above (the copies agree, the eye near the smoothed
 // target); the camera's own smoothing does the rest. Engine thread.
 constexpr float kCamCatchUpM = 30.0f;
+constexpr float kCamSettleM = 2.0f;
+constexpr std::uint64_t kCamSettleMs = 3000;
+constexpr std::uint32_t kCamBoomOffset = 0xCB4;
 void runCameraCatchUpJob() {
     const std::uint32_t cam = g_camera.load(std::memory_order_relaxed);
     if (!validCamera(cam)) return;
@@ -8842,8 +8881,29 @@ void runCameraCatchUpJob() {
     };
     for (const float* v : {target, smooth[0], smooth[1], eye[0], eye[1], eye[2]})
         for (int k = 0; k < 3; ++k) if (!std::isfinite(v[k]) || std::fabs(v[k]) > 100000.0f) return;
+    // Its distance behind him (+0xCB4, the eye's +0x204 is the target plus this along the view; ~1.5 - 4.7 m in play)
+    // is smoothed by itself: after a Prototype-only restart (12-03) it read -217 m and crept back at ~1.3 m/s while
+    // the smoothed target and the first eyes were already on him, so the rendered view stayed hundreds of metres off
+    // ("dont see mercer this time"). Put back to the first eye's distance (4 m if that one is off too); seen in the
+    // game, set by hand: settled at 4 m within a second and GTA took Prototype's camera again.
+    float boom = 0.0f;
+    if (safeRead(cam + kCamBoomOffset, &boom, sizeof(boom)) && std::isfinite(boom) && std::fabs(boom) > kCamCatchUpM) {
+        float want = dist(eye[0], target);
+        if (!(want >= 1.0f && want <= 8.0f)) want = 4.0f;
+        const bool wrote = safeWrite(cam + kCamBoomOffset, &want, sizeof(want));
+        BR_LOG_INFO("[camera] the chase camera's distance behind him was %.0f m: set to %.1f m%s", boom, want,
+                    wrote ? "" : " (the write failed)");
+    }
     const float behind = dist(smooth[0], target);
-    if (behind <= kCamCatchUpM) return;
+    // After a catch-up it keeps going down to kCamSettleM for kCamSettleMs: the camera's own smoothing pulls each snap
+    // part of the way back, and at a spawn he is moved more than once (12-03, after a hospital respawn: 548 -> 499 ->
+    // 600 m), so stopping at 30 m left it to creep the rest ("the cameras had to find him again"). Big gaps only
+    // start it, so the camera's ordinary lag behind him in play is left alone.
+    static std::uint64_t settleUntilMs = 0;
+    const std::uint64_t nowMs = GetTickCount64();
+    const float threshold = nowMs < settleUntilMs ? kCamSettleM : kCamCatchUpM;
+    if (behind <= threshold) return;
+    if (behind > kCamCatchUpM) settleUntilMs = nowMs + kCamSettleMs;
     // While the camera moves its copies lag each other: at a spawn (12-03) they were more than 60 m apart while the
     // camera was 188 m behind him, and a check that they agree left it to creep after him ("the camera has to find
     // him"). So each copy is put onto him by itself: both smoothed targets on him, each eye at its own offset from
@@ -8866,7 +8926,7 @@ void runCameraCatchUpJob() {
         float v[3] = {target[0] + use[0], target[1] + use[1], target[2] + use[2]};
         ok = safeWrite(cam + kEye[i], v, sizeof(v)) && ok;
     }
-    BR_LOG_INFO("[camera] the chase camera was %.0f m behind him (smoothed target (%.1f, %.1f, %.1f), Mercer (%.1f, "
+    if (behind > kCamCatchUpM || !ok) BR_LOG_INFO("[camera] the chase camera was %.0f m behind him (smoothed target (%.1f, %.1f, %.1f), Mercer (%.1f, "
                 "%.1f, %.1f)): moved onto him%s", behind, smooth[0][0], smooth[0][1], smooth[0][2], target[0], target[1],
                 target[2], ok ? "" : " (a write failed)");
 }

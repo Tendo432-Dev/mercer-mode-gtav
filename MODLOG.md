@@ -8615,3 +8615,19 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
   4 m back). SEEN at the next spawn: 450 -> 179 -> 95 -> 37 m, all "moved onto him", no "left alone"; GTA: "camera
   is 577 m from Mercer - using GTA's camera" once, then "GTA follows Prototype's camera". Whether Mercer is on screen
   at once: SEEN by the human ("I seen him right away after spawn that time"). Release zip rebuilt with this build.
+- The human: "civs disapearing during certain executions". READ (`[execdiag]`, since removed): the body dies in his
+  grip, stays "in hand" 7 - 8 s, and the absorb's heal (+322 of 2700) lands 1.8 - 3.5 s after the death; the old rule
+  made it consumed at 350 ms. FIXED: consumed when his health rises by 5% of his bar (or a cut in his grip, from the
+  gib spawn's body handle; or 5 s at the latest). SEEN by the human: "they all now work".
+- The human, after a hospital respawn: the camera had to find him again (548 -> 499 -> 600 m moves at a spawn).
+  FIXED: after a catch-up it keeps catching up down to 2 m for 3 s. SEEN: "I seen mercer right away".
+- The human: consumed bodies "lingering and keep floating around being pulled into mercer". READ: his health 3863 of
+  2700 (143%, the cap), every consume "no heal seen: the latest" at 5 s. FIXED: at the cap, consumed at 3 s. SEEN in
+  the log ("consumed 3000 ms ... his health at its cap", two "cut in his grip - consumed") and by the human: "the
+  consumes work now".
+- The human, after a Prototype-only restart: "dont see mercer". READ by ReadProcessMemory (camera 0x1B1840E0): target
+  and smoothed target on him, but +0x204 (the rendered eye; GTA's "camera is 455 m from Mercer") 250 - 450 m off;
+  writes to +0x204 and +0x28 are rebuilt each frame; the source is +0xCB4, the distance behind him, at -217 m creeping
+  at 1.3 m/s. Set by hand to 4 m: settled within a second, GTA took Prototype's camera. FIXED in the catch-up: over
+  30 m it is set to the first eye's distance (else 4 m). SEEN at the next restart (PID 29036): "distance behind him was
+  455 m: set to 4.0 m", "169 m: set to 4.0 m", no "using GTA's camera" warnings after it.

@@ -443,6 +443,16 @@ simulation and render, not a reimplementation.
     the copy. The 2017 patterns still match the Aug 2026 Legacy build - but only in the running game's memory,
     not in GTA5.exe on disk. A cut person = two CLONE_PEDs posed by the guest's two pieces, each with its other
     half hidden this way.
+57. **"Consumed" is the absorb's heal, not the death** (seen in game, 2026-12-03). A body dead in his grip stays
+    in his hand, animated, for 7 - 8 s; the execution plays for 1.8 - 3.5 s of that, and its end is when Mercer's
+    health rises (+322 of 2700 here). Hiding the GTA person at the death cut executions short; waiting for the
+    heal plays them out. Two exceptions: a cut in his grip (the gib spawn names the body) is a consume at once, and
+    with his health at its over-heal cap (143%) no heal comes, so a fixed 3 s stands in for it.
+58. **A Prototype chase camera has three smoothed things, not two** (seen in game, 2026-12-03). After a teleport:
+    the smoothed target (+0x16C/+0x190), the eyes (+0x1EC/+0x1F8, +0x204 rebuilt each frame from the target) and
+    the distance behind him (+0xCB4, ~1.5 - 4.7 m in play). After a Prototype-only restart the distance alone read
+    -217 m and crept back at ~1.3 m/s while the target was already on him; the rendered view (= +0x204) stayed
+    hundreds of metres off. Writing +0x204 or +0x28 does nothing (both derived); +0xCB4 settles in a second.
 ## Assets
 None generated. Mercer's look comes from the user's own running Prototype install, rendered live.
 
