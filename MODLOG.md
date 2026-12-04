@@ -8614,4 +8614,4 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
   disagree; both smoothed targets go onto him and each eye keeps its own offset (<= 30 m, else the first eye's, else
   4 m back). SEEN at the next spawn: 450 -> 179 -> 95 -> 37 m, all "moved onto him", no "left alone"; GTA: "camera
   is 577 m from Mercer - using GTA's camera" once, then "GTA follows Prototype's camera". Whether Mercer is on screen
-  at once: the human to confirm.
+  at once: SEEN by the human ("I seen him right away after spawn that time"). Release zip rebuilt with this build.
