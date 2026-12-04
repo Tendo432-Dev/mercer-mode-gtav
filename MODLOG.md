@@ -8635,3 +8635,5 @@ The human asked for a full double-check of the codebase. Six read-only reviewer 
   Pier coaster), added as docs/images/mercer-pier.jpg at the top of the README. Release zip sha256 FB2C6CB5...; um
   publish check: only our own files matching their installed copies (GTA 5, Prototype 2), 0 WARN. Pushed main; v0.1.0
   created as a DRAFT release with the zip for the human to publish.
+- README: manual install and manual uninstall sections (from Install.ps1 / Start-Bridge.ps1 / Uninstall.ps1, read
+  from source, not run by hand); release notes point to them. Zip rebuilt (sha256 B44E0C86...), draft asset replaced.

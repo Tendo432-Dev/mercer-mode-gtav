@@ -79,6 +79,36 @@ What the install adds or changes. Every change is recorded in `install-manifest.
 Started on its own, Prototype plays exactly as before. The bridge only switches on when GTA starts it, and your
 own `args.txt` is put back right after.
 
+### Manual install
+
+For a PC that won't run `Install.cmd`, or to make each change yourself. Paths are relative to the unzipped
+folder. Skip a file that's already there, and back up anything you edit. `Uninstall.cmd` doesn't know about changes
+made by hand: undo them with [Manual uninstall](#manual-uninstall).
+
+Both games need to be in a Steam library: the launcher finds them through Steam.
+
+**GTA V's folder** (the one with `GTA5.exe`):
+
+1. Copy `dist\gta_bridge.asi` and `dist\ProtoCompositor.asi` into it.
+2. Copy `gta_compositor\shaders\ProtoPassthrough.fx` into its `reshade-shaders\Shaders` folder (make the folder
+   if it isn't there). If that folder has no `ReShade.fxh`, copy `third_party\ReShade.fxh` there too.
+3. Copy the `.txt` files from `release\baseline\GTA` into it.
+4. Switch the effect on in ReShade:
+   - With no `ReShadePreset.ini` yet, copy `release\baseline\GTA\ReShadePreset.ini` into it.
+   - Otherwise start GTA, open ReShade's overlay (**Home**) and tick `ProtoPassthrough`. To edit the preset
+     instead, add `ProtoPassthrough@ProtoPassthrough.fx` to its `Techniques=` and `TechniqueSorting=` lines,
+     comma-separated. Your preset is the file `PresetPath=` names in `ReShade.ini`.
+5. Add a line `-nobattleye` to `commandline.txt`. Make the file if it isn't there.
+6. Make `gta_autostart.txt` holding one line: the full path of `scripts\Start-Bridge.ps1` in the unzipped folder,
+   for example `C:\Games\MercerMode\scripts\Start-Bridge.ps1`. Save it as UTF-8.
+
+**GTA's settings:** turn *Pause Game On Focus Loss* off, in GTA's *Settings*, or in
+`Documents\Rockstar Games\GTA V\settings.xml` set `<PauseOnFocusLoss value="0"`.
+
+**Prototype's folder:** copy every file from `release\baseline\Prototype` into it. Nothing more:
+`prototype_headless.asi`, and `winmm.dll` (Ultimate ASI Loader) when Prototype has no ASI loader, are copied there
+each time GTA starts Prototype.
+
 ## Play
 
 1. **Start GTA V** from Steam as usual and pick **Story Mode** yourself.
@@ -151,6 +181,23 @@ remove them yourself if you installed them only for this.
 `commandline.txt` and the `.asi` files are out of GTA's folder.
 
 To update to a new version: run `Uninstall.cmd` from the old folder, then install the new one.
+
+### Manual uninstall
+
+Close both games, then remove or undo each of these:
+
+- **GTA V's folder:**
+  - `gta_bridge.asi` and `ProtoCompositor.asi`.
+  - `reshade-shaders\Shaders\ProtoPassthrough.fx`, and `ReShade.fxh` if you copied it.
+  - `gta_hide_player.txt`, `gta_walls.txt`, `proto_compositor.txt` and `gta_autostart.txt`.
+  - `ProtoPassthrough@ProtoPassthrough.fx` in your ReShade preset.
+  - `-nobattleye` in `commandline.txt`.
+- **GTA's settings:** *Pause Game On Focus Loss*, back on if you had it on.
+- **Prototype's folder:**
+  - `prototype_headless.asi` and `prototype_headless.ini`.
+  - The `prototype_*.txt` files from `release\baseline\Prototype`.
+  - `winmm.dll`, if you had none before. If there is a `winmm.dll.bridge-backup`, rename it back to `winmm.dll`.
+  - If there is an `args.txt.bridge-backup`, rename it back to `args.txt`.
 
 ## Credits and license
 
